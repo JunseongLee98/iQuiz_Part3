@@ -3,6 +3,7 @@
 //  iQuiz
 //
 //  Displays a TableView of quiz topics with icon, title, and short description.
+//  Supports pull-to-refresh, timed refresh, and network-fetched data.
 //
 
 import UIKit
@@ -11,12 +12,27 @@ final class QuizListViewController: UITableViewController {
 
     private let cellReuseId = "QuizCell"
     private var quizzes: [Quiz] = []
+    private var refreshTimer: Timer?
+    private var loadingIndicator: UIActivityIndicatorView?
 
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "iQuiz"
-        quizzes = QuizRepository.quizzes
         setupToolbar()
+        setupPullToRefresh()
+        startRefreshTimerIfNeeded()
+        fetchQuizzes()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        startRefreshTimerIfNeeded()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        refreshTimer?.invalidate()
+        refreshTimer = nil
     }
 
     private func setupToolbar() {
@@ -28,14 +44,94 @@ final class QuizListViewController: UITableViewController {
         )
     }
 
+    private func setupPullToRefresh() {
+        let refresh = UIRefreshControl()
+        refresh.addTarget(self, action: #selector(pullToRefreshTriggered), for: .valueChanged)
+        tableView.refreshControl = refresh
+    }
+
+    private func startRefreshTimerIfNeeded() {
+        refreshTimer?.invalidate()
+        let intervalMinutes = UserDefaults.standard.double(forKey: SettingsKeys.refreshIntervalMinutes)
+        guard intervalMinutes > 0 else { return }
+        let intervalSeconds = intervalMinutes * 60
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: intervalSeconds, repeats: true) { [weak self] _ in
+            self?.fetchQuizzes(silent: true)
+        }
+    }
+
     @objc private func showSettings() {
-        let alert = UIAlertController(
-            title: "Settings",
-            message: "Settings go here",
-            preferredStyle: .alert
+        let settings = SettingsViewController()
+        settings.setOnCheckNow { [weak self] in
+            self?.fetchQuizzesFromSettings(settingsVC: settings)
+        }
+        navigationController?.pushViewController(settings, animated: true)
+    }
+
+    private func fetchQuizzesFromSettings(settingsVC: SettingsViewController) {
+        showLoadingIndicator(on: settingsVC.view)
+        let url = UserDefaults.standard.string(forKey: SettingsKeys.questionsURL)
+            ?? SettingsKeys.defaultURL
+        QuizRepository.fetch(from: url) { [weak self, weak settingsVC] result in
+            self?.hideLoadingIndicator()
+            switch result {
+            case .success:
+                self?.quizzes = QuizRepository.quizzes
+                self?.tableView.reloadData()
+                settingsVC?.navigationController?.popViewController(animated: true)
+            case .failure(let error):
+                if let presenter = settingsVC ?? self {
+                    NetworkMonitor.showNetworkError(
+                        from: presenter,
+                        message: error.localizedDescription
+                    )
+                }
+            }
+        }
+    }
+
+    @objc private func pullToRefreshTriggered() {
+        fetchQuizzes(silent: false)
+    }
+
+    func fetchQuizzes(silent: Bool = false) {
+        if !silent && !NetworkMonitor.shared.checkAndNotifyIfOffline(from: self) {
+            tableView.refreshControl?.endRefreshing()
+            return
+        }
+        let url = UserDefaults.standard.string(forKey: SettingsKeys.questionsURL)
+            ?? SettingsKeys.defaultURL
+        QuizRepository.fetch(from: url) { [weak self] result in
+            self?.tableView.refreshControl?.endRefreshing()
+            switch result {
+            case .success(let loaded):
+                self?.quizzes = loaded
+                self?.tableView.reloadData()
+            case .failure:
+                if !silent, let self = self {
+                    NetworkMonitor.showNetworkError(from: self)
+                }
+            }
+        }
+    }
+
+    private func showLoadingIndicator(on containerView: UIView) {
+        containerView.layoutIfNeeded()
+        let indicator = UIActivityIndicatorView(style: .medium)
+        indicator.center = CGPoint(
+            x: max(containerView.bounds.midX, 50),
+            y: max(containerView.bounds.midY, 50)
         )
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
+        indicator.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+        indicator.startAnimating()
+        containerView.addSubview(indicator)
+        loadingIndicator = indicator
+    }
+
+    private func hideLoadingIndicator() {
+        loadingIndicator?.stopAnimating()
+        loadingIndicator?.removeFromSuperview()
+        loadingIndicator = nil
     }
 
     // MARK: - Table view data source
@@ -67,12 +163,11 @@ final class QuizListViewController: UITableViewController {
             self?.navigationController?.pushViewController(questionVC, animated: true)
         }
         if showSwipeHintIfNeeded(completion: startQuiz) {
-            return  // Alert shown; will push on dismiss
+            return
         }
         startQuiz()
     }
 
-    /// Returns true if the hint alert was shown (caller should not push immediately).
     private func showSwipeHintIfNeeded(completion: @escaping () -> Void) -> Bool {
         let key = "hasSeenSwipeHint"
         guard !UserDefaults.standard.bool(forKey: key) else { return false }

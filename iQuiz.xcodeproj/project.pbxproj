@@ -15,6 +15,8 @@
 		A1000006 /* QuestionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000007 /* QuestionViewController.swift */; };
 		A1000007 /* AnswerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000008 /* AnswerViewController.swift */; };
 		A1000008 /* FinishedViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000009 /* FinishedViewController.swift */; };
+		A1000009 /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000010 /* SettingsViewController.swift */; };
+		A1000010 /* NetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000011 /* NetworkMonitor.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +30,8 @@
 		A2000007 /* QuestionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuestionViewController.swift; sourceTree = "<group>"; };
 		A2000008 /* AnswerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnswerViewController.swift; sourceTree = "<group>"; };
 		A2000009 /* FinishedViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinishedViewController.swift; sourceTree = "<group>"; };
+		A2000010 /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
+		A2000011 /* NetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMonitor.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,6 +60,8 @@
 				A2000002 /* SceneDelegate.swift */,
 				A2000003 /* Quiz.swift */,
 				A2000004 /* QuizListViewController.swift */,
+				A2000010 /* SettingsViewController.swift */,
+				A2000011 /* NetworkMonitor.swift */,
 				A2000007 /* QuestionViewController.swift */,
 				A2000008 /* AnswerViewController.swift */,
 				A2000009 /* FinishedViewController.swift */,
@@ -144,6 +150,8 @@
 				A1000006 /* QuestionViewController.swift in Sources */,
 				A1000007 /* AnswerViewController.swift in Sources */,
 				A1000008 /* FinishedViewController.swift in Sources */,
+				A1000009 /* SettingsViewController.swift in Sources */,
+				A1000010 /* NetworkMonitor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

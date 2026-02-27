@@ -2,56 +2,107 @@
 //  Quiz.swift
 //  iQuiz
 //
-//  In-memory quiz topic model. Will be replaced with HTTP-fetched data in Part 2.
+//  Quiz model with HTTP-fetched data from JSON.
 //
 
 import UIKit
 
+// MARK: - App Model
+
 struct Quiz {
-    let title: String       // Up to 30 characters for display
-    let description: String  // Short description sentence
-    let iconName: String    // SF Symbol or asset name for icon
+    let title: String
+    let description: String
+    let iconName: String
     let questions: [QuizQuestion]
 }
 
 struct QuizQuestion {
     let text: String
-    let answers: [String]  // Index of correct answer is in correctIndex
+    let answers: [String]
     let correctIndex: Int
 }
 
-/// In-memory quiz topics for Part 1 testing.
+// MARK: - JSON Codable (matches http://tednewardsandbox.site44.com/questions.json)
+
+private struct QuizTopicJSON: Decodable {
+    let title: String
+    let desc: String
+    let questions: [QuestionJSON]
+}
+
+private struct QuestionJSON: Decodable {
+    let text: String
+    let answer: String  // 1-based index as string
+    let answers: [String]
+}
+
+// MARK: - Settings Keys
+
+enum SettingsKeys {
+    static let questionsURL = "questionsURL"
+    static let refreshIntervalMinutes = "refreshIntervalMinutes"
+    static let defaultURL = "http://tednewardsandbox.site44.com/questions.json"
+}
+
+// MARK: - QuizRepository
+
 enum QuizRepository {
-    static var quizzes: [Quiz] = [
-        Quiz(
-            title: "Mathematics",
-            description: "Test your math skills with numbers and equations.",
-            iconName: "function",
-            questions: [
-                QuizQuestion(text: "What is 2 + 2?", answers: ["3", "4", "5", "6"], correctIndex: 1),
-                QuizQuestion(text: "What is 10 − 3?", answers: ["5", "6", "7", "8"], correctIndex: 2),
-                QuizQuestion(text: "What is 3 × 4?", answers: ["10", "11", "12", "13"], correctIndex: 2),
-            ]
-        ),
-        Quiz(
-            title: "Marvel Super Heroes",
-            description: "How well do you know Earth's mightiest heroes?",
-            iconName: "star.fill",
-            questions: [
-                QuizQuestion(text: "What is Iron Man's real name?", answers: ["Bruce Wayne", "Tony Stark", "Steve Rogers", "Peter Parker"], correctIndex: 1),
-                QuizQuestion(text: "What is Captain America's shield made of?", answers: ["Steel", "Vibranium", "Adamantium", "Titanium"], correctIndex: 1),
-                QuizQuestion(text: "Who is the God of Thunder?", answers: ["Loki", "Odin", "Thor", "Heimdall"], correctIndex: 2),
-            ]
-        ),
-        Quiz(
-            title: "Science",
-            description: "Explore biology, chemistry, and physics.",
-            iconName: "atom",
-            questions: [
-                QuizQuestion(text: "What is the chemical symbol for water?", answers: ["H2O", "CO2", "NaCl", "O2"], correctIndex: 0),
-                QuizQuestion(text: "How many planets are in our solar system?", answers: ["7", "8", "9", "10"], correctIndex: 1),
-                QuizQuestion(text: "What is the powerhouse of the cell?", answers: ["Nucleus", "Mitochondria", "Ribosome", "Golgi apparatus"], correctIndex: 1),
-            ]
-        )
-    ]
+    static var quizzes: [Quiz] = []  // Populated by fetch; empty until first load
+
+    /// Map topic title to SF Symbol for icon
+    private static func iconName(for title: String) -> String {
+        let lower = title.lowercased()
+        if lower.contains("science") { return "atom" }
+        if lower.contains("marvel") || lower.contains("hero") { return "star.fill" }
+        if lower.contains("math") { return "function" }
+        return "book.fill"
+    }
+
+    /// Fetch quizzes from the given URL. Calls completion on main queue.
+    static func fetch(from urlString: String, completion: @escaping (Result<[Quiz], Error>) -> Void) {
+        guard let url = URL(string: urlString), !urlString.isEmpty else {
+            let error = NSError(domain: "Quiz", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid URL"])
+            DispatchQueue.main.async { completion(.failure(error)) }
+            return
+        }
+
+        let task = URLSession.shared.dataTask(with: url) { data, response, error in
+            if let error = error {
+                DispatchQueue.main.async { completion(.failure(error)) }
+                return
+            }
+            guard let data = data else {
+                let err = NSError(domain: "Quiz", code: -2, userInfo: [NSLocalizedDescriptionKey: "No data received"])
+                DispatchQueue.main.async { completion(.failure(err)) }
+                return
+            }
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                let err = NSError(domain: "Quiz", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Server returned status \(http.statusCode)"])
+                DispatchQueue.main.async { completion(.failure(err)) }
+                return
+            }
+            do {
+                let topics = try JSONDecoder().decode([QuizTopicJSON].self, from: data)
+                let quizzes: [Quiz] = topics.map { topic in
+                    let questions: [QuizQuestion] = topic.questions.compactMap { q in
+                        guard !q.answers.isEmpty else { return nil }
+                        let idx = max(0, (Int(q.answer) ?? 1) - 1)  // 1-based -> 0-based
+                        let safeIdx = min(idx, q.answers.count - 1)
+                        return QuizQuestion(text: q.text, answers: q.answers, correctIndex: max(0, safeIdx))
+                    }
+                    return Quiz(
+                        title: topic.title,
+                        description: topic.desc,
+                        iconName: iconName(for: topic.title),
+                        questions: questions
+                    )
+                }
+                self.quizzes = quizzes
+                DispatchQueue.main.async { completion(.success(quizzes)) }
+            } catch {
+                DispatchQueue.main.async { completion(.failure(error)) }
+            }
+        }
+        task.resume()
+    }
 }
